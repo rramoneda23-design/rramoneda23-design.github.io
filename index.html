@@ -380,7 +380,7 @@ const CONFIG = {
   email: "rommel.ramoneda@gmail.com",
   linkedin: "https://www.linkedin.com/in/rommel-ramoneda-4b38651b5/",
   resume: "",         // link to your résumé PDF, or leave empty to hide
-  formEndpoint: ""    // free Formspree link like "https://formspree.io/f/abcd1234"; empty = the form opens the visitor's email app instead
+  formEndpoint: ""    // leave empty to send through FormSubmit to the email above (free). After activating, you can paste the formsubmit.co/ajax/<random-code> link here to hide your email.
 };
 /* ================================================================= */
 
@@ -399,29 +399,28 @@ const CONFIG = {
   }
 })();
 
-// Form: send for real, or hand off to the visitor's email app. Never pretend.
+// Form: sends through FormSubmit (free, no account). Never pretends a message was sent.
 document.getElementById('msgForm').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const f = e.target, status = document.getElementById('fStatus');
+  const f = e.target, status = document.getElementById('fStatus'), btn = f.querySelector('button[type=submit]');
   if (!f.checkValidity()) { status.textContent = 'Fill in your name, a valid email and a message, then send again.'; f.reportValidity(); return; }
   const data = Object.fromEntries(new FormData(f));
-  if (CONFIG.formEndpoint) {
-    status.textContent = 'Sending…';
-    try {
-      const r = await fetch(CONFIG.formEndpoint, { method:'POST', headers:{ 'Accept':'application/json', 'Content-Type':'application/json' }, body: JSON.stringify(data) });
-      if (!r.ok) throw new Error();
-      status.textContent = 'Sent. I reply to every message, usually within two working days.';
-      f.reset();
-    } catch {
-      status.textContent = 'The message didn’t send. Email me directly' + (CONFIG.email ? ' at ' + CONFIG.email : '') + '.';
-    }
-  } else if (CONFIG.email) {
-    const body = encodeURIComponent(data.message + '\n\n' + data.name + ' (' + data.email + ')');
-    location.href = 'mailto:' + CONFIG.email + '?subject=' + encodeURIComponent(data.topic) + '&body=' + body;
-    status.textContent = 'Your email app should open with the message ready. Press send there.';
-  } else {
-    status.textContent = 'This form isn’t connected yet. Add an email or form link in CONFIG.';
-  }
+  const endpoint = CONFIG.formEndpoint || (CONFIG.email ? 'https://formsubmit.co/ajax/' + CONFIG.email : '');
+  if (!endpoint) { status.textContent = 'This form isn\u2019t connected yet.'; return; }
+  btn.disabled = true; status.textContent = 'Sending\u2026';
+  try {
+    const r = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...data, _subject: 'Portfolio message: ' + data.topic, _replyto: data.email, _template: 'table', _captcha: 'false' })
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || String(j.success) === 'false') throw new Error(j.message || 'failed');
+    status.textContent = 'Sent. Thank you, ' + data.name + '. I\u2019ll reply to ' + data.email + '.';
+    f.reset();
+  } catch (err) {
+    status.textContent = 'The message didn\u2019t send. Please email me at ' + CONFIG.email + ' instead.';
+  } finally { btn.disabled = false; }
 });
 
 // Screenshot pins: highlight the matching note
